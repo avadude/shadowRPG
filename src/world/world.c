@@ -13,8 +13,8 @@
 
 #define PLAYER_HALF 5.0f
 #define ENEMY_HALF 5.0f
-#define PLAYER_SPEED 82.0f
-#define ENEMY_SPEED 40.0f
+#define PLAYER_SPEED 100.0f
+#define ENEMY_SPEED 100.0f
 #define AGGRO_RANGE 96.0f
 #define PI2_F 6.2831853f
 
