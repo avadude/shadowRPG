@@ -1,7 +1,3 @@
-/* Owner: Raunak.
- * BSP dungeon generator, flood-fill connectivity check, player + enemy simulation, combat.
- * Pure C, no raylib: it can be tested on its own (see tests/test_worldgen.c). */
-
 #include "world.h"
 
 #include <math.h>
@@ -14,11 +10,11 @@
 #define PLAYER_HALF 5.0f
 #define ENEMY_HALF 5.0f
 #define PLAYER_SPEED 100.0f
-#define ENEMY_SPEED 100.0f
+#define ENEMY_SPEED 80.0f
 #define AGGRO_RANGE 96.0f
 #define PI2_F 6.2831853f
 
-/* ---------------------------------------------------------------- seeded RNG (xorshift32) */
+/* ********************************* seed and random no. generator ************************************** */
 
 static uint32_t rng_state = 1u;
 
@@ -55,7 +51,7 @@ static int min_i(int a, int b)
     return a < b ? a : b;
 }
 
-/* ---------------------------------------------------------------- tile helpers */
+/* ********************************* ***5tile****************************************** */
 
 static bool tile_solid(const Level *lv, int tx, int ty)
 {
@@ -105,17 +101,17 @@ static bool line_clear(const Level *lv, Vec2 a, Vec2 b)
     return true;
 }
 
-/* ---------------------------------------------------------------- BSP generation */
+/* -----------------------------BSP generation ********************************************* */
 
 typedef struct {
-    int x, y, w, h;     /* partition area in tiles */
-    int left, right;    /* child leaf ids, -1 for a leaf */
-    int rx, ry, rw, rh; /* room inside the leaf */
+    int x, y, w, h;     /*parameters: TR corner x, y , width , height */
+    int left, right;    /* child leaf ids, -1 for a leaf - means no child*/
+    int rx, ry, rw, rh; /* room parametersinside the leaf gen randomly by constraints */
 } Leaf;
 
 static Leaf leaves[MAX_LEAVES];
 static int leaf_count;
-static int rooms[MAX_LEAVES]; /* leaf ids that hold a room */
+static int rooms[MAX_LEAVES]; /* leaf ids that hold a room - used later*/
 static int room_n;
 
 static void make_room(int id)
@@ -139,7 +135,7 @@ static int build_leaf(int x, int y, int w, int h, int depth)
         return id;
     }
 
-    bool horizontal; /* true: cut into a top and a bottom part */
+    bool horizontal; /* true: cut into a top-bottom parts and false: right-left parts */
     if (can_h && can_v) {
         horizontal = (h > w) ? true : (w > h) ? false : (rng_range(0, 1) == 1);
     } else {
@@ -161,7 +157,7 @@ static int build_leaf(int x, int y, int w, int h, int depth)
     leaves[id].right = b;
     return id;
 }
-
+/*make tiles to floor in rooms/
 static void carve_room(Level *lv, const Leaf *l)
 {
     for (int y = l->ry; y < l->ry + l->rh; y++) {
@@ -170,8 +166,8 @@ static void carve_room(Level *lv, const Leaf *l)
         }
     }
 }
-
-static void carve_h(Level *lv, int x1, int x2, int y)
+/*make tiles to floor in corridors*/
+static void carve_h(Level *lv, int x1, int x2, int y) 
 {
     int a = min_i(x1, x2);
     int b = (x1 > x2) ? x1 : x2;
@@ -188,7 +184,7 @@ static void carve_v(Level *lv, int y1, int y2, int x)
         lv->tiles[y][x] = TILE_FLOOR;
     }
 }
-
+/*For spawning player/hero*/
 static void room_center(int id, int *cx, int *cy)
 {
     while (leaves[id].left >= 0) {
@@ -198,7 +194,7 @@ static void room_center(int id, int *cx, int *cy)
     *cy = leaves[id].ry + leaves[id].rh / 2;
 }
 
-/* Join the two halves of every split with an L-shaped corridor. */
+/* jjoin the two half of every split with a corridor. */
 static void connect_leaf(Level *lv, int id)
 {
     if (leaves[id].left < 0) {
@@ -222,7 +218,7 @@ static void connect_leaf(Level *lv, int id)
     }
 }
 
-/* Flood fill (BFS) from the start tile: every walkable tile must be reached. */
+/* every walkable tile must be reached. */
 static bool fully_connected(const Level *lv, int sx, int sy)
 {
     static uint8_t seen[MAP_H][MAP_W];
@@ -267,29 +263,29 @@ static bool fully_connected(const Level *lv, int sx, int sy)
     }
     return reached == total;
 }
-
+/*for placing objects in the world like torches, keys*/
 static Vec2 tile_center(int tx, int ty)
 {
     return (Vec2){(float)(tx * TILE_SIZE + TILE_SIZE / 2), (float)(ty * TILE_SIZE + TILE_SIZE / 2)};
 }
-
+/*spawning enemies*/
 static Vec2 random_tile_in_room(int leaf_id)
 {
     const Leaf *l = &leaves[leaf_id];
     return tile_center(l->rx + rng_range(0, l->rw - 1), l->ry + rng_range(0, l->rh - 1));
 }
-
+/*light in the room*/
 static void add_torch(Level *lv, int tx, int ty)
 {
     if (lv->torch_count >= MAX_TORCHES) {
         return;
     }
-    /* Only on a wall tile whose south neighbour is floor (so the torch is visible). */
+    /* Only on a wall tile whose south neighbour is floorso the torch is visibl. */
     if (tile_solid(lv, tx, ty) && !tile_solid(lv, tx, ty + 1)) {
         lv->torches[lv->torch_count++] = tile_center(tx, ty);
     }
 }
-
+/*combines everything calls function*/
 static bool try_generate(World *w, uint32_t seed)
 {
     memset(w, 0, sizeof(*w));
@@ -313,7 +309,7 @@ static bool try_generate(World *w, uint32_t seed)
     }
     lv->room_count = room_n;
 
-    /* Start in the first room, exit in the room farthest away, key in a third room. */
+    /* start first room, exit in second, key third... */
     const Leaf *sr = &leaves[rooms[0]];
     int sx = sr->rx + sr->rw / 2;
     int sy = sr->ry + sr->rh / 2;
@@ -375,7 +371,7 @@ static bool try_generate(World *w, uint32_t seed)
 
 void world_generate(World *w, uint32_t seed)
 {
-    /* Flood fill failed? Try the next seed. Always ends: the generator is connected by design. */
+    /* Flood fill failed.. Try the next seed */
     for (uint32_t attempt = 0; attempt < 64u; attempt++) {
         if (try_generate(w, seed + attempt)) {
             return;
@@ -383,7 +379,7 @@ void world_generate(World *w, uint32_t seed)
     }
 }
 
-/* ---------------------------------------------------------------- particles */
+/* particles code ************************************************************************ */
 
 static void spawn_burst(World *w, Vec2 pos, int n, int r, int g, int b)
 {
@@ -420,7 +416,7 @@ static void update_particles(World *w, float dt)
     }
 }
 
-/* ---------------------------------------------------------------- player */
+/* - player code ********************************************************************** */
 
 static void player_swing(World *w)
 {
@@ -492,7 +488,7 @@ static void update_player(World *w, const Input *in, float dt)
     }
 }
 
-/* ---------------------------------------------------------------- enemies */
+/* - enemies code ****************************************************************** */
 
 static void update_enemies(World *w, float dt)
 {
@@ -513,7 +509,7 @@ static void update_enemies(World *w, float dt)
         float dy = p->pos.y - e->pos.y;
         float dist = sqrtf(dx * dx + dy * dy);
 
-        /* Idle / Chase / Attack state machine. Chase needs line of sight (A* comes later). */
+        /* Idle / Chase / Attack state machine. Chase needs line of sight. */
         if (dist < 13.0f) {
             e->state = ENEMY_ATTACK;
         } else if (dist < AGGRO_RANGE && line_clear(&w->level, e->pos, p->pos)) {
@@ -535,7 +531,7 @@ static void update_enemies(World *w, float dt)
         e->knock.x *= decay;
         e->knock.y *= decay;
 
-        /* Keep enemies from stacking on top of each other. */
+        /* keeep enemies from stacking on top of each other. */
         for (int j = i + 1; j < w->enemy_count; j++) {
             Enemy *o = &w->enemies[j];
             if (!o->alive) {
@@ -551,7 +547,7 @@ static void update_enemies(World *w, float dt)
             }
         }
 
-        /* Contact damage with enemy cooldown and player i-frames. */
+        /* contact damage with enemy cooldown and player i-frames. */
         if (e->state == ENEMY_ATTACK && e->hurt <= 0.0f && e->attack_cd <= 0.0f && p->iframes <= 0.0f) {
             p->hp -= 1;
             p->iframes = 1.0f;
@@ -565,7 +561,7 @@ static void update_enemies(World *w, float dt)
     }
 }
 
-/* ---------------------------------------------------------------- pickups and exit */
+/* - pickups & exit code ************************************************************* */
 
 static void update_pickups(World *w, float dt)
 {
@@ -574,7 +570,7 @@ static void update_pickups(World *w, float dt)
     if (w->hint_timer > 0.0f) {
         w->hint_timer -= dt;
     }
-
+/*key pickup done or not*/
     if (!lv->key_taken) {
         float dx = p->pos.x - lv->key_pos.x;
         float dy = p->pos.y - lv->key_pos.y;
@@ -585,7 +581,7 @@ static void update_pickups(World *w, float dt)
             w->events |= EV_KEY;
         }
     }
-
+/*exit the game or not*/
     float ex = p->pos.x - lv->exit_pos.x;
     float ey = p->pos.y - lv->exit_pos.y;
     if (ex * ex + ey * ey < 10.0f * 10.0f) {
