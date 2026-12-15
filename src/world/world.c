@@ -157,7 +157,7 @@ static int build_leaf(int x, int y, int w, int h, int depth)
     leaves[id].right = b;
     return id;
 }
-/*make tiles to floor in rooms/
+/*make tiles to floor in rooms*/
 static void carve_room(Level *lv, const Leaf *l)
 {
     for (int y = l->ry; y < l->ry + l->rh; y++) {
