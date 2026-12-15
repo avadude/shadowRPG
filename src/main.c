@@ -20,8 +20,13 @@ static void start_game(uint32_t seed)
 {
     world_generate(&world, seed);
     engine_update_camera(&world, true, 0.0f);
+#ifdef _WIN32
+    TraceLog(LOG_INFO, "Dungeon seed: %u (run 'game.exe %u' to replay it)", (unsigned)world.level.seed,
+             (unsigned)world.level.seed);
+#else
     TraceLog(LOG_INFO, "Dungeon seed: %u (run './game %u' to replay it)", (unsigned)world.level.seed,
              (unsigned)world.level.seed);
+#endif
 }
 
 int main(int argc, char **argv)
