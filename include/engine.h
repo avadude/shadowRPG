@@ -15,6 +15,8 @@ void engine_draw_world(const World *w, float t);
 void engine_draw_lightmap(void);
 void engine_draw_debug(const World *w);
 void engine_end_scene(void);
-void engine_present(void);
+void engine_present_begin(void);
+void engine_present_end(void);
+Vec2 engine_screen_to_world(float sx, float sy);
 
 #endif

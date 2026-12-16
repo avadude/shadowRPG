@@ -50,11 +50,37 @@ endfunction()
 # Pick up every .c file in src/ automatically (nobody edits this file to add code)
 file(GLOB_RECURSE GAME_SRC CONFIGURE_DEPENDS src/*.c)
 add_executable(game ${GAME_SRC})
+if(WIN32)
+    target_sources(game PRIVATE assets/app.rc)
+endif()
 target_link_libraries(game PRIVATE raylib)
 if(UNIX)
     target_link_libraries(game PRIVATE m)
 endif()
 shadowrpg_configure_target(game)
+
+# Copy runtime spritesheet, title logo, and audio files next to game.exe
+set(RUNTIME_ASSETS_DIR "${CMAKE_BINARY_DIR}/assets")
+file(GLOB AUDIO_ASSETS CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/assets/*.wav"
+    "${CMAKE_SOURCE_DIR}/assets/*.mp3"
+    "${CMAKE_SOURCE_DIR}/assets/*.ogg"
+)
+add_custom_command(TARGET game POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${RUNTIME_ASSETS_DIR}"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_SOURCE_DIR}/assets/0x72_DungeonTilesetII_v1.7.png"
+        "${RUNTIME_ASSETS_DIR}/0x72_DungeonTilesetII_v1.7.png"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_SOURCE_DIR}/assets/game-title-screen-logo.png"
+        "${RUNTIME_ASSETS_DIR}/game-title-screen-logo.png"
+    COMMENT "Copying runtime sprites and title logo to build/assets"
+)
+foreach(asset_file IN LISTS AUDIO_ASSETS)
+    add_custom_command(TARGET game POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${asset_file}" "${RUNTIME_ASSETS_DIR}/"
+    )
+endforeach()
 
 # Headless generation + simulation test (no Raylib, no window)
 enable_testing()
